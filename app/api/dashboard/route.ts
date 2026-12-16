@@ -14,27 +14,33 @@ export async function GET() {
     const yearEnd   = new Date(now.getFullYear(), 11, 31)
     const ninety    = new Date(now); ninety.setDate(ninety.getDate() + 90)
 
+    // Designs live on /designs; patent stats here cover utility/plant/PCT records only.
+    // Fee deadlines (incl. design renewals) are still counted — they're real due dates.
+    const ND = { type: { not: 'DESIGN' as const } }
+
     const [
+      designs,
       totalPatents, granted, pending, abandoned, families,
       upcomingDeadlines, overdueDeadlines, expiringYear,
       grantedUS, grantedEP, openApplications,
       recentDeadlinesRaw, recentPatents, grantedPatents, inventorPatents,
     ] = await Promise.all([
+      prisma.patent.count({ where: { type: 'DESIGN' } }),
       // Exclude dead-end provisional filings: EXPIRED with no patentNumber means it
       // lapsed before ever becoming a real patent, not a granted patent whose term ran out.
-      prisma.patent.count({ where: { NOT: { status: 'EXPIRED', patentNumber: null } } }),
-      prisma.patent.count({ where: { status: 'GRANTED' } }),
-      prisma.patent.count({ where: { status: 'PENDING' } }),
-      prisma.patent.count({ where: { status: 'ABANDONED' } }),
-      prisma.patentFamily.count(),
+      prisma.patent.count({ where: { ...ND, NOT: { status: 'EXPIRED', patentNumber: null } } }),
+      prisma.patent.count({ where: { ...ND, status: 'GRANTED' } }),
+      prisma.patent.count({ where: { ...ND, status: 'PENDING' } }),
+      prisma.patent.count({ where: { ...ND, status: 'ABANDONED' } }),
+      prisma.patentFamily.count({ where: { patents: { some: ND } } }),
       prisma.maintenanceFee.count({ where: { status: { in: ['UPCOMING','DUE'] }, dueDate: { lte: ninety } } }),
       prisma.maintenanceFee.count({ where: { status: 'OVERDUE' } }),
-      prisma.patent.count({ where: { expirationDate: { gte: now, lte: yearEnd } } }),
+      prisma.patent.count({ where: { ...ND, expirationDate: { gte: now, lte: yearEnd } } }),
       // Granted by jurisdiction
-      prisma.patent.count({ where: { status: 'GRANTED', jurisdiction: 'US' } }),
-      prisma.patent.count({ where: { status: 'GRANTED', jurisdiction: 'EP' } }),
+      prisma.patent.count({ where: { ...ND, status: 'GRANTED', jurisdiction: 'US' } }),
+      prisma.patent.count({ where: { ...ND, status: 'GRANTED', jurisdiction: 'EP' } }),
       // Open applications = PENDING or PUBLISHED (not yet granted/abandoned/expired)
-      prisma.patent.count({ where: { status: { in: ['PENDING', 'PUBLISHED'] } } }),
+      prisma.patent.count({ where: { ...ND, status: { in: ['PENDING', 'PUBLISHED'] } } }),
       prisma.maintenanceFee.findMany({
         where: { status: { in: ['OVERDUE','UPCOMING','DUE'] } },
         orderBy: { dueDate: 'asc' },
@@ -42,6 +48,7 @@ export async function GET() {
         include: { patent: { select: { patentNumber: true, title: true } } },
       }),
       prisma.patent.findMany({
+        where: ND,
         orderBy: { createdAt: 'desc' },
         take: 5,
         select: {
@@ -51,11 +58,11 @@ export async function GET() {
         },
       }),
       prisma.patent.findMany({
-        where: { grantDate: { not: null } },
+        where: { ...ND, grantDate: { not: null } },
         select: { grantDate: true, jurisdiction: true },
       }),
       prisma.patent.findMany({
-        where: { inventors: { isEmpty: false } },
+        where: { ...ND, inventors: { isEmpty: false } },
         select: { inventors: true },
       }),
     ])
@@ -146,7 +153,7 @@ export async function GET() {
     }))
 
     return NextResponse.json({
-      stats: { totalPatents, granted, pending, abandoned, families, upcomingDeadlines, overdueDeadlines, expiringYear, grantedUS, grantedEP, openApplications },
+      stats: { designs, totalPatents, granted, pending, abandoned, families, upcomingDeadlines, overdueDeadlines, expiringYear, grantedUS, grantedEP, openApplications },
       recentDeadlines,
       recentPatents,
       growthByYear,

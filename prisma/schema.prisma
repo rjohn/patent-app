@@ -199,7 +199,7 @@ enum ContinuationType {
 
 enum PatentSource {
   PORTFOLIO       // Manually added to portfolio
-  CONTINUATION    // Added from continuity tab — application being tracked
+  CONTINUATION    // Pending application being tracked (continuity tab, or a pending design); moved to PORTFOLIO on grant
 }
 
 // ─── Priority Claims ──────────────────────────────────────────────────────────

@@ -184,6 +184,9 @@ export async function createDesign(input: unknown): Promise<CreateDesignResult> 
       patentNumber: regNum,
       title: d.title,
       status: registered || granted ? 'GRANTED' : 'PENDING',
+      // Same convention as utility applications: pending filings are tracked applications
+      // (Tracked Applications page) and join the portfolio (Patents list, counts) once granted/registered.
+      source: registered || granted ? 'PORTFOLIO' : 'CONTINUATION',
       filingDate: d.filingDate ? new Date(d.filingDate) : null,
       grantDate: d.registrationDate ? new Date(d.registrationDate) : null,
       priorityDate: earliestPriority ? new Date(earliestPriority) : null,

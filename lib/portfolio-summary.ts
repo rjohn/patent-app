@@ -15,6 +15,8 @@ export async function generateAndCacheSummary(): Promise<{ text: string; updated
   const now = new Date()
   const yearEnd = new Date(now.getFullYear(), 11, 31)
   const ninety  = new Date(now); ninety.setDate(ninety.getDate() + 90)
+  // Designs are tracked separately (/designs) and kept out of the patent summary.
+  const ND = { type: { not: 'DESIGN' as const } }
 
   const [
     total, granted, pending, abandoned, published,
@@ -25,28 +27,30 @@ export async function generateAndCacheSummary(): Promise<{ text: string; updated
     techAreas,
     assignees,
   ] = await Promise.all([
-    prisma.patent.count(),
-    prisma.patent.count({ where: { status: 'GRANTED' } }),
-    prisma.patent.count({ where: { status: 'PENDING' } }),
-    prisma.patent.count({ where: { status: 'ABANDONED' } }),
-    prisma.patent.count({ where: { status: 'PUBLISHED' } }),
-    prisma.patent.count({ where: { status: 'GRANTED', jurisdiction: 'US' } }),
-    prisma.patent.count({ where: { status: 'GRANTED', jurisdiction: 'EP' } }),
-    prisma.patentFamily.count(),
+    prisma.patent.count({ where: ND }),
+    prisma.patent.count({ where: { ...ND, status: 'GRANTED' } }),
+    prisma.patent.count({ where: { ...ND, status: 'PENDING' } }),
+    prisma.patent.count({ where: { ...ND, status: 'ABANDONED' } }),
+    prisma.patent.count({ where: { ...ND, status: 'PUBLISHED' } }),
+    prisma.patent.count({ where: { ...ND, status: 'GRANTED', jurisdiction: 'US' } }),
+    prisma.patent.count({ where: { ...ND, status: 'GRANTED', jurisdiction: 'EP' } }),
+    prisma.patentFamily.count({ where: { patents: { some: ND } } }),
     prisma.maintenanceFee.count({ where: { status: { in: ['UPCOMING', 'DUE'] }, dueDate: { lte: ninety } } }),
     prisma.maintenanceFee.count({ where: { status: 'OVERDUE' } }),
-    prisma.patent.count({ where: { expirationDate: { gte: now, lte: yearEnd } } }),
+    prisma.patent.count({ where: { ...ND, expirationDate: { gte: now, lte: yearEnd } } }),
     prisma.patent.findMany({
+      where: ND,
       select: { title: true, status: true, type: true, filingDate: true, grantDate: true, abstract: true },
       orderBy: { createdAt: 'desc' },
       take: 30,
     }),
     prisma.patentFamily.findMany({
+      where: { patents: { some: ND } },
       select: { name: true, technologyArea: true },
     }),
     prisma.patent.findMany({
       select: { assignee: true },
-      where: { assignee: { not: null } },
+      where: { ...ND, assignee: { not: null } },
       distinct: ['assignee'],
     }),
   ])

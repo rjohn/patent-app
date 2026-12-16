@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import {
   FileText, GitBranch, CalendarClock, AlertTriangle,
-  TrendingUp, Clock, CheckCircle2, Loader2, RefreshCw, Sparkles, Search, ChevronDown, Users
+  TrendingUp, Clock, CheckCircle2, Loader2, RefreshCw, Sparkles, Search, ChevronDown, Users, Shapes
 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -12,6 +12,7 @@ import { useTheme } from '@/context/theme-context'
 
 interface DashboardData {
   stats: {
+    designs: number
     totalPatents: number
     granted: number
     pending: number
@@ -413,7 +414,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Secondary row — mini */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <MiniStat icon={<FileText className="w-4 h-4" style={{ color: 'var(--patent-sky)' }} />}
           label="Total Portfolio" value={stats.totalPatents} color="sky" />
         <MiniStat icon={<GitBranch className="w-4 h-4" style={{ color: 'var(--patent-sky)' }} />}
@@ -423,6 +424,10 @@ export default function DashboardPage() {
           value={stats.upcomingDeadlines} color={stats.overdueDeadlines > 0 ? 'red' : 'yellow'} />
         <MiniStat icon={<TrendingUp className="w-4 h-4" style={{ color: '#e6b84a' }} />}
           label="Expiring This Year" value={stats.expiringYear} color="yellow" />
+        <Link href="/designs" className="block hover:opacity-80 transition-opacity">
+          <MiniStat icon={<Shapes className="w-4 h-4" style={{ color: 'var(--patent-sky)' }} />}
+            label="Designs" value={stats.designs} color="sky" />
+        </Link>
       </div>
 
       {/* Portfolio Summary + Inventor Leaderboard */}

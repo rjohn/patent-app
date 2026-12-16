@@ -92,16 +92,19 @@ export function createMcpServer() {
 
   server.registerTool('portfolio_overview', {
     title: 'Portfolio overview',
-    description: 'Headline counts for the Plaz4 portfolio (by status, jurisdiction, type), families, fees due in the next 90 days, and the cached AI portfolio summary.',
+    description: 'Headline counts for the Plaz4 patent portfolio (by status, jurisdiction, type), design filings (by office/status), families, fees due in the next 90 days, and the cached AI portfolio summary.',
     annotations: READ_ONLY,
   }, async () => {
     const in90 = new Date(Date.now() + 90 * 86400000)
-    const [byStatus, byJurisdiction, byType, families, tracked, feesDue, summary] = await Promise.all([
-      prisma.patent.groupBy({ by: ['status'], where: { source: 'PORTFOLIO' }, _count: true }),
-      prisma.patent.groupBy({ by: ['jurisdiction'], where: { source: 'PORTFOLIO' }, _count: true }),
-      prisma.patent.groupBy({ by: ['type'], where: { source: 'PORTFOLIO' }, _count: true }),
-      prisma.patentFamily.count(),
-      prisma.patent.count({ where: { source: 'CONTINUATION' } }),
+    // Patent counts exclude designs, which are reported separately (same split as the dashboard).
+    const patents = { source: 'PORTFOLIO' as const, type: { not: 'DESIGN' as const } }
+    const [byStatus, byJurisdiction, byType, families, tracked, designs, feesDue, summary] = await Promise.all([
+      prisma.patent.groupBy({ by: ['status'], where: patents, _count: true }),
+      prisma.patent.groupBy({ by: ['jurisdiction'], where: patents, _count: true }),
+      prisma.patent.groupBy({ by: ['type'], where: patents, _count: true }),
+      prisma.patentFamily.count({ where: { patents: { some: { type: { not: 'DESIGN' } } } } }),
+      prisma.patent.count({ where: { source: 'CONTINUATION', type: { not: 'DESIGN' } } }),
+      prisma.patent.groupBy({ by: ['jurisdiction', 'status'], where: { type: 'DESIGN' }, _count: true }),
       prisma.maintenanceFee.count({ where: { dueDate: { lte: in90 }, status: { in: ['UPCOMING', 'DUE', 'OVERDUE'] } } }),
       getCachedSummary().catch(() => null),
     ])
@@ -114,6 +117,7 @@ export function createMcpServer() {
       },
       families,
       trackedContinuationApplications: tracked,
+      designs: designs.map(d => ({ jurisdiction: d.jurisdiction, status: d.status, count: d._count })),
       unpaidFeesDueWithin90Days: feesDue,
       aiSummary: summary ? { text: summary.text, updatedAt: summary.updatedAt } : null,
     })

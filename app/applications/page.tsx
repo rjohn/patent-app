@@ -14,6 +14,8 @@ interface Application {
   grantDate: string | null
   assignee: string | null
   continuationType: string | null
+  type?: string
+  jurisdiction?: string | null
   parentPatent: { id: string; patentNumber: string | null; title: string } | null
   family: { id: string; name: string } | null
 }
@@ -213,6 +215,11 @@ export default function ApplicationsPage() {
                       <span className="text-xs px-2 py-0.5 rounded-full"
                         style={{ background: 'rgba(168,85,247,0.15)', color: '#c084fc' }}>
                         {app.continuationType.replace(/_/g, ' ')}
+                      </span>
+                    ) : app.type === 'DESIGN' ? (
+                      <span className="text-xs px-2 py-0.5 rounded-full"
+                        style={{ background: 'rgba(74,144,217,0.15)', color: 'var(--patent-sky)' }}>
+                        DESIGN · {(app.jurisdiction || 'US').toUpperCase()}
                       </span>
                     ) : <span className="text-patent-muted text-xs">—</span>}
                   </td>

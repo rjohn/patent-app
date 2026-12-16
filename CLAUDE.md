@@ -350,6 +350,8 @@ Design filings are `Patent` rows with `type: DESIGN`, so families, search, repor
 - **US design applications** (`29/…`, `30/…`) aren't published, so ODP returns nothing until grant — refresh reports them as `skipped`, then fills them in normally after grant. Term: 15 years from grant (14 if filed before 2015-05-13), no maintenance fees.
 - **Foreign designs** (UKIPO `GB`, EUIPO `EM`, …) have no online data source; refresh skips any jurisdiction other than US/EP. `applicationNumber`/`patentNumber` carry the office prefix (`GB6576312`) so they can't collide with US numbers — use `designAppNumber()`.
 - **Renewals** (`FeeType.RENEWAL`): GB/EM are renewed every 5 years from filing (due at 5/10/15/20 years, 6-month grace, 25-year max; EM due dates fall at month end). `syncDesignFees()` rebuilds open rows and keeps PAID/WAIVED ones; amounts are left blank. Other offices: add renewals manually.
+- **Source**: like utility applications, pending designs are `source: CONTINUATION` (Tracked Applications page, not the Patents list or portfolio counts) and move to `PORTFOLIO` when granted/registered — US designs via the newly-granted prompt on refresh, foreign designs via "Add to Portfolio" after entering the registration. `/designs` lists every DESIGN record regardless of source.
+- **Kept out of patent stats**: the dashboard counts/charts/recent list, the AI portfolio summary (`lib/portfolio-summary.ts`) and MCP `portfolio_overview` exclude `type: DESIGN` (the dashboard shows a separate Designs count). Fee deadlines still include design renewals. Reports, Deadlines, Activity and the Tracked Applications page include designs.
 - **Adding**: `/designs/add` uploads receipts one per request to `/api/designs/extract` (`claude-opus-5-5`, structured output, server-side refusal fallback), the user reviews, then `POST /api/designs`. A priority claim matching a portfolio application puts the new record in that application's family (creating `"<title> (Design)"` if it has none). The extraction result is stored in `rawJsonData.extracted`; the PDF itself is not stored.
 - Requires `ANTHROPIC_API_KEY`.
 
@@ -392,7 +394,7 @@ npx tsx --env-file=.env.local scripts/trademark-import.ts --in tm.jsonl --serial
 - `Patent.jurisdiction` — `String?` defaulting to `"US"`, not an enum. Values: `"US"`, `"EP"`, plus design offices (`"GB"`, `"EM"`, …)
 - `Patent.parentPatentId` → self-relation `"PatentContinuations"` for continuation trees
 - `Patent.continuationType` — `ContinuationType?` enum: `CONTINUATION`, `CONTINUATION_IN_PART`, `DIVISIONAL`, `REISSUE`, `REEXAMINATION`
-- `Patent.source` — `PatentSource` enum: `PORTFOLIO` (manually added), `CONTINUATION` (tracked from continuity tab)
+- `Patent.source` — `PatentSource` enum: `PORTFOLIO` (Patents list + portfolio counts), `CONTINUATION` (pending application tracked on the Tracked Applications page: continuity-tab imports and pending designs)
 - `Patent.rawJsonData` — `Json?` field storing slimmed USPTO response + documentBag (see above)
 - `Invite` model requires `npm run db:push` if not yet applied — has `token`, `status (InviteStatus)`, `expiresAt`
 - `Trademark` — keyed by `serialNumber` (8 digits). Columns are denormalized from `rawJsonData` (the full normalized case-file record) by `recordToColumns()`. `status` (`TrademarkStatus`) is derived from the USPTO status code; `source` (`TrademarkSource`: `MANUAL`, `IMPORTED`, `AUTO`)
