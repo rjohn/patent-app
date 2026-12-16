@@ -8,6 +8,7 @@ interface Patent {
   id: string
   patentNumber: string | null
   epNumber: string | null
+  epValidations?: { inForce: string[]; lapsed: string[]; checkedAt: string } | null
   publicationNumber: string | null
   jurisdiction: string | null
   applicationNumber: string | null
@@ -402,6 +403,13 @@ export default function PatentsPage() {
                   {/* Country */}
                   <td>
                     <JurisdictionBadge jurisdiction={p.jurisdiction} />
+                    {p.jurisdiction === 'EP' && p.epValidations && (
+                      <div className="text-[10px] mt-0.5 whitespace-nowrap"
+                        title={`In force: ${p.epValidations.inForce.join(', ') || 'none'}${p.epValidations.lapsed.length ? `\nLapsed: ${p.epValidations.lapsed.join(', ')}` : ''}`}
+                        style={{ color: p.epValidations.inForce.length ? 'var(--patent-sky)' : '#f87171' }}>
+                        {p.epValidations.inForce.length} validation{p.epValidations.inForce.length === 1 ? '' : 's'}
+                      </div>
+                    )}
                   </td>
                   {/* Title */}
                   <td className="max-w-xs">

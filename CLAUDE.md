@@ -386,6 +386,8 @@ npx tsx --env-file=.env.local scripts/trademark-import.ts --in tm.jsonl --serial
 **Base URL:** `https://ops.epo.org/3.2/rest-services`  
 **EP number format:** Strip leading zeros, no `EP` prefix (e.g. `3456789` not `EP03456789`)
 
+**National validations:** `refreshEp()` also fetches INPADOC legal events (`/legal/publication/epodoc/EP<n>`) and stores `Patent.epValidations = { inForce, lapsed, countries[], checkedAt }` (per-country status, validation date, national number, last annual fee, lapse date/reason) via `parseEpValidations()` (`lib/ep-validations.ts`). Validated = PGFP fee paid, PG25 lapse for non-payment, or a national REG validation code; PG25 "failure to submit a translation" = never validated. In force = validated and latest fee payment newer than latest lapse. Shown on the Patents list (count) and as a per-country table on the EP detail Overview.
+
 ---
 
 ## Prisma Schema Key Points

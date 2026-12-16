@@ -3,6 +3,7 @@ import { calculateMaintenanceFees, odpHeaders, normalizePatentNumber, slimJson }
 import { generateAndCacheSummary } from '@/lib/portfolio-summary'
 import { syncUsFeePayments } from '@/lib/fee-sync'
 import { designExpiry } from '@/lib/designs'
+import { parseEpValidations, type EpValidations } from '@/lib/ep-validations'
 
 // ── USPTO ODP ─────────────────────────────────────────────────────────────────
 
@@ -128,6 +129,17 @@ async function fetchEpoBiblio(epNumber: string): Promise<any | null> {
       { headers: { Authorization: `Bearer ${token}`, Accept: 'application/xml' }, signal: AbortSignal.timeout(12000) }
     )
     return res.ok ? await res.text() : null
+  } catch { return null }
+}
+
+async function fetchEpValidations(epNumber: string): Promise<EpValidations | null> {
+  const token = await getEpoToken()
+  if (!token) return null
+  try {
+    const res = await fetch(`https://ops.epo.org/3.2/rest-services/legal/publication/epodoc/EP${epNumber}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/xml' }, signal: AbortSignal.timeout(15000),
+    })
+    return res.ok ? parseEpValidations(await res.text()) : null
   } catch { return null }
 }
 
@@ -297,9 +309,10 @@ async function refreshEp(patent: PatentRecord): Promise<RefreshResult> {
   }
 
   try {
-    const [biblioXml, abstractData] = await Promise.all([
+    const [biblioXml, abstractData, validations] = await Promise.all([
       fetchEpoBiblio(epNum),
       fetchEpoAbstractAndClaims(epNum),
+      fetchEpValidations(epNum),
     ])
 
     if (!biblioXml) {
@@ -310,7 +323,7 @@ async function refreshEp(patent: PatentRecord): Promise<RefreshResult> {
 
     const existing = await prisma.patent.findUnique({
       where: { id: patent.id },
-      select: { status: true, title: true, grantDate: true, assignee: true, abstract: true },
+      select: { status: true, title: true, grantDate: true, assignee: true, abstract: true, epValidations: true },
     })
 
     const changes: string[] = []
@@ -320,6 +333,10 @@ async function refreshEp(patent: PatentRecord): Promise<RefreshResult> {
     if (!existing?.grantDate && shaped.grantDate) changes.push(`grant date: ${shaped.grantDate.toISOString().slice(0,10)}`)
     if (!existing?.abstract && abstractData.abstract) changes.push('abstract saved')
     if (abstractData.claimsJson) changes.push(`${abstractData.claimsJson.length} claims saved`)
+    const prevInForce = ((existing?.epValidations as EpValidations | null)?.inForce ?? []).join(',')
+    if (validations && validations.inForce.join(',') !== prevInForce) {
+      changes.push(`validations in force: ${validations.inForce.join(', ') || 'none'}`)
+    }
 
     await prisma.patent.update({
       where: { id: patent.id },
@@ -335,6 +352,7 @@ async function refreshEp(patent: PatentRecord): Promise<RefreshResult> {
         ...(shaped.cpcCodes.length  ? { cpcCodes: shaped.cpcCodes }     : {}),
         jurisdiction: 'EP',
         rawXmlData: biblioXml,
+        ...(validations ? { epValidations: validations as object } : {}),
         ...(abstractData.abstract   ? { abstract: abstractData.abstract } : {}),
         ...(abstractData.claimsJson ? { claimsJson: abstractData.claimsJson } : {}),
       },

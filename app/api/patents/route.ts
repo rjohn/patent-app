@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
           title: true, status: true, type: true,
           filingDate: true, grantDate: true,
           inventors: true, assignee: true, cpcCodes: true,
-          jurisdiction: true, epNumber: true, publicationNumber: true, source: true,
+          jurisdiction: true, epNumber: true, publicationNumber: true, source: true, epValidations: true,
           parentPatentId: true, continuationType: true,
           parentPatent: { select: { id: true, patentNumber: true, title: true } },
           family: { select: { id: true, name: true } },

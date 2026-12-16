@@ -38,6 +38,15 @@ interface Patent {
   cpcCodes: string[]
   uspcCodes: string[]
   jurisdiction: string | null
+  epValidations?: {
+    inForce: string[]; lapsed: string[]; checkedAt: string
+    countries?: {
+      country: string; status: 'IN_FORCE' | 'LAPSED' | 'NOT_VALIDATED'
+      validatedOn: string | null; nationalNumber: string | null
+      lastFeeYear: number | null; lastFeeDate: string | null
+      lapsedOn: string | null; lapseReason: string | null
+    }[]
+  } | null
   continuationType: string | null
   family: { id: string; name: string } | null
   parentPatent: { id: string; patentNumber: string | null; title: string; status: string } | null
@@ -146,6 +155,86 @@ function feeAmount(fee: MaintenanceFee) {
   if (fee.feeType.includes('7_5'))  return '$1,850'
   if (fee.feeType.includes('11_5')) return '$3,700'
   return '—'
+}
+
+const EP_STATE_NAMES: Record<string, string> = {
+  AL: 'Albania', AT: 'Austria', BE: 'Belgium', BG: 'Bulgaria', CH: 'Switzerland', CY: 'Cyprus', CZ: 'Czechia',
+  DE: 'Germany', DK: 'Denmark', EE: 'Estonia', ES: 'Spain', FI: 'Finland', FR: 'France', GB: 'United Kingdom',
+  GR: 'Greece', HR: 'Croatia', HU: 'Hungary', IE: 'Ireland', IS: 'Iceland', IT: 'Italy', LI: 'Liechtenstein',
+  LT: 'Lithuania', LU: 'Luxembourg', LV: 'Latvia', MC: 'Monaco', ME: 'Montenegro', MK: 'North Macedonia',
+  MT: 'Malta', NL: 'Netherlands', NO: 'Norway', PL: 'Poland', PT: 'Portugal', RO: 'Romania', RS: 'Serbia',
+  SE: 'Sweden', SI: 'Slovenia', SK: 'Slovakia', SM: 'San Marino', TR: 'Türkiye', BA: 'Bosnia & Herzegovina',
+  MA: 'Morocco', MD: 'Moldova', TN: 'Tunisia', KH: 'Cambodia', GE: 'Georgia',
+}
+
+function ValidationsTable({ v }: { v: NonNullable<Patent['epValidations']> }) {
+  const [showAll, setShowAll] = useState(false)
+  const rank = { IN_FORCE: 0, LAPSED: 1, NOT_VALIDATED: 2 } as const
+  const all = [...(v.countries ?? [])].sort((a, b) => rank[a.status] - rank[b.status] || a.country.localeCompare(b.country))
+  const notValidated = all.filter(c => c.status === 'NOT_VALIDATED').length
+  const rows = showAll ? all : all.filter(c => c.status !== 'NOT_VALIDATED')
+  const badge = {
+    IN_FORCE:      { label: 'In force',      bg: 'rgba(34,197,94,0.15)',   fg: '#4ade80' },
+    LAPSED:        { label: 'Lapsed',        bg: 'rgba(239,68,68,0.12)',   fg: '#f87171' },
+    NOT_VALIDATED: { label: 'Not validated', bg: 'rgba(148,163,184,0.12)', fg: 'var(--patent-muted)' },
+  }
+  return (
+    <div className="card p-5">
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="section-title">National Validations</h3>
+        <span className="text-xs text-patent-muted">
+          {v.inForce.length} in force · {v.lapsed.length} lapsed
+        </span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="text-left text-patent-muted" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+              <th className="py-2 pr-3 font-medium">Country</th>
+              <th className="py-2 pr-3 font-medium">Status</th>
+              <th className="py-2 pr-3 font-medium">Validated</th>
+              <th className="py-2 pr-3 font-medium">National No.</th>
+              <th className="py-2 pr-3 font-medium">Last annual fee</th>
+              <th className="py-2 font-medium">Lapsed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(c => (
+              <tr key={c.country} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                <td className="py-2 pr-3 whitespace-nowrap">
+                  <span className="font-mono text-white">{c.country}</span>
+                  <span className="text-patent-muted ml-2">{EP_STATE_NAMES[c.country] ?? ''}</span>
+                </td>
+                <td className="py-2 pr-3">
+                  <span className="px-1.5 py-0.5 rounded whitespace-nowrap" style={{ background: badge[c.status].bg, color: badge[c.status].fg }}>
+                    {badge[c.status].label}
+                  </span>
+                </td>
+                <td className="py-2 pr-3 text-patent-muted whitespace-nowrap">{c.validatedOn ?? '—'}</td>
+                <td className="py-2 pr-3 font-mono text-patent-muted">{c.nationalNumber ?? '—'}</td>
+                <td className="py-2 pr-3 text-patent-muted whitespace-nowrap">
+                  {c.lastFeeYear ? `Year ${c.lastFeeYear}` : '—'}{c.lastFeeDate ? ` · ${c.lastFeeDate}` : ''}
+                </td>
+                <td className="py-2 text-patent-muted">
+                  {c.status === 'IN_FORCE' || !c.lapsedOn ? '—' : (
+                    <span>{c.lapsedOn}{c.lapseReason && c.status === 'LAPSED' ? <span className="opacity-70"> · {c.lapseReason}</span> : null}</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex items-center justify-between mt-3 text-[10px] text-patent-muted">
+        <span className="opacity-70">From EPO INPADOC legal events · checked {v.checkedAt.slice(0, 10)}</span>
+        {notValidated > 0 && (
+          <button onClick={() => setShowAll(s => !s)} className="hover:text-patent-sky transition-colors">
+            {showAll ? 'Hide' : 'Show'} {notValidated} designated state{notValidated === 1 ? '' : 's'} not validated
+          </button>
+        )}
+      </div>
+    </div>
+  )
 }
 
 function FeesTab({ patent, onFeesGenerated }: {
@@ -1131,8 +1220,9 @@ export default function PatentDetailPage({ params }: { params: any }) {
   const router  = useRouter()
   const pathname = usePathname()
   const fromApplications = pathname.startsWith('/applications/')
-  const backHref  = fromApplications ? '/applications' : '/patents'
-  const backLabel = fromApplications ? 'Tracked Applications' : 'Patents'
+  const fromDesigns      = pathname.startsWith('/designs/')
+  const backHref  = fromDesigns ? '/designs' : fromApplications ? '/applications' : '/patents'
+  const backLabel = fromDesigns ? 'Designs' : fromApplications ? 'Tracked Applications' : 'Patents'
   const { theme } = useTheme()
   const light = theme === 'light'
   const [patent, setPatent]     = useState<Patent | null>(null)
@@ -1424,6 +1514,9 @@ export default function PatentDetailPage({ params }: { params: any }) {
               {uspcSymbol                  && <InfoRow label="USPC Symbol" value={uspcSymbol} mono />}
               {p.attorney                  && <InfoRow label="Attorney/Agent" value={p.attorney} />}
             </div>
+            {p.jurisdiction === 'EP' && p.epValidations?.countries && (
+              <ValidationsTable v={p.epValidations} />
+            )}
           </div>
 
           <div className="space-y-5">
@@ -1451,6 +1544,40 @@ export default function PatentDetailPage({ params }: { params: any }) {
                       style={{ background: 'rgba(100,130,180,0.15)', color: 'rgba(168,181,204,0.8)' }}>{c}</span>
                   ))}
                 </div>
+              </div>
+            )}
+            {p.jurisdiction === 'EP' && !p.epValidations?.countries && (
+              <div className="card p-5">
+                <h3 className="section-title mb-3">National Validations</h3>
+                {p.epValidations ? (
+                  <div className="text-xs space-y-3">
+                    <div>
+                      <div className="text-patent-muted mb-1.5">In force ({p.epValidations.inForce.length})</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {p.epValidations.inForce.length ? p.epValidations.inForce.map(c => (
+                          <span key={c} className="font-mono px-1.5 py-0.5 rounded"
+                            style={{ background: 'rgba(34,197,94,0.15)', color: '#4ade80' }}>{c}</span>
+                        )) : <span className="text-patent-muted">None</span>}
+                      </div>
+                    </div>
+                    {p.epValidations.lapsed.length > 0 && (
+                      <div>
+                        <div className="text-patent-muted mb-1.5">Lapsed ({p.epValidations.lapsed.length})</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {p.epValidations.lapsed.map(c => (
+                            <span key={c} className="font-mono px-1.5 py-0.5 rounded"
+                              style={{ background: 'rgba(239,68,68,0.12)', color: '#f87171' }}>{c}</span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    <div className="text-[10px] text-patent-muted opacity-70">
+                      From INPADOC legal events · checked {p.epValidations.checkedAt.slice(0, 10)}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-patent-muted">Refresh this patent to load validation data from the EPO.</p>
+                )}
               </div>
             )}
             {p.priorityClaims.length > 0 && (

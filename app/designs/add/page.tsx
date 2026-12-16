@@ -196,12 +196,12 @@ function DraftCard({ d, setField, onSave, onRemove }: {
         <div className="flex items-center gap-2 flex-shrink-0">
           {d.state === 'extracting' && <span className="flex items-center gap-2 text-sm text-patent-muted"><Loader2 className="w-4 h-4 animate-spin" /> Reading…</span>}
           {d.state === 'saved' && (
-            <Link href={`/patents/${d.savedId}`} className="flex items-center gap-1.5 text-sm text-green-400 hover:underline">
+            <Link href={`/designs/${d.savedId}`} className="flex items-center gap-1.5 text-sm text-green-400 hover:underline">
               <Check className="w-4 h-4" /> Saved — open
             </Link>
           )}
           {d.existingId && d.state !== 'saved' && (
-            <Link href={`/patents/${d.existingId}`} className="text-xs text-yellow-400 hover:underline">Already tracked — open</Link>
+            <Link href={`/designs/${d.existingId}`} className="text-xs text-yellow-400 hover:underline">Already tracked — open</Link>
           )}
           {(d.state === 'ready' || d.state === 'saving') && !d.existingId && (
             <button onClick={onSave} disabled={d.state === 'saving'} className="btn-primary flex items-center gap-2 text-sm">

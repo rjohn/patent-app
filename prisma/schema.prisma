@@ -161,6 +161,7 @@ model Patent {
   // Raw data
   rawXmlData        String?       @db.Text
   rawJsonData       Json?
+  epValidations     Json?         // EP only: { inForce, lapsed, checkedAt } from INPADOC legal events (lib/ep-validations.ts)
 
   notifications  Notification[]
   invoiceItems   InvoiceLineItem[]

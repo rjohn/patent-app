@@ -168,7 +168,7 @@ export function createMcpServer() {
       select: {
         ...PATENT_LIST_SELECT,
         abstract: true, docketNumber: true, attorney: true, cpcCodes: true, uspcCodes: true,
-        publicationDate: true, priorityDate: true, estimatedValue: true, claimsJson: true,
+        publicationDate: true, priorityDate: true, estimatedValue: true, claimsJson: true, epValidations: true,
         parentPatent:   { select: { id: true, patentNumber: true, applicationNumber: true, title: true } },
         childPatents:   { select: { id: true, patentNumber: true, applicationNumber: true, title: true, status: true, continuationType: true } },
         priorityClaims: { select: { country: true, applicationNumber: true, filingDate: true } },
@@ -188,6 +188,7 @@ export function createMcpServer() {
       priorityDate:    day(p.priorityDate),
       estimatedValue:  p.estimatedValue,
       claimCount:      Array.isArray(p.claimsJson) ? p.claimsJson.length : 0,
+      ...(p.jurisdiction === 'EP' ? { nationalValidations: p.epValidations ?? null } : {}),
       parent:          p.parentPatent,
       children:        p.childPatents,
       priorityClaims:  p.priorityClaims.map(c => ({ ...c, filingDate: day(c.filingDate) })),

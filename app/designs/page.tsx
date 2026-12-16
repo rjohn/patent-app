@@ -119,7 +119,7 @@ export default function DesignsPage() {
                 const pc = r.priorityClaims[0]
                 const due = r.nextRenewal ? new Date(r.nextRenewal.dueDate) : null
                 return (
-                  <tr key={r.id} onClick={() => router.push(`/patents/${r.id}`)}
+                  <tr key={r.id} onClick={() => router.push(`/designs/${r.id}`)}
                     className="cursor-pointer hover:bg-white/5 transition-colors"
                     style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                     <td className="px-4 py-3">
