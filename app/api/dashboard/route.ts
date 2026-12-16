@@ -24,6 +24,7 @@ export async function GET() {
       upcomingDeadlines, overdueDeadlines, expiringYear,
       grantedUS, grantedEP, openApplications,
       recentDeadlinesRaw, recentPatents, grantedPatents, inventorPatents,
+      epPatents,
     ] = await Promise.all([
       prisma.patent.count({ where: { type: 'DESIGN' } }),
       // Exclude dead-end provisional filings: EXPIRED with no patentNumber means it
@@ -65,7 +66,16 @@ export async function GET() {
         where: { ...ND, inventors: { isEmpty: false } },
         select: { inventors: true },
       }),
+      prisma.patent.findMany({
+        where: { ...ND, status: 'GRANTED', jurisdiction: 'EP' },
+        select: { epValidations: true },
+      }),
     ])
+
+    // National validations in force across granted EP patents (from INPADOC, see lib/ep-validations.ts)
+    const epInForce = epPatents.map(p => ((p.epValidations as { inForce?: string[] } | null)?.inForce ?? []))
+    const epValidationsInForce = epInForce.reduce((n, c) => n + c.length, 0)
+    const epValidationCountries = new Set(epInForce.flat()).size
 
     // Cumulative granted-patent count by grant year, with gap years filled in —
     // one series per jurisdiction filter so the dashboard dropdown can switch instantly
@@ -153,7 +163,7 @@ export async function GET() {
     }))
 
     return NextResponse.json({
-      stats: { designs, totalPatents, granted, pending, abandoned, families, upcomingDeadlines, overdueDeadlines, expiringYear, grantedUS, grantedEP, openApplications },
+      stats: { epValidationsInForce, epValidationCountries, designs, totalPatents, granted, pending, abandoned, families, upcomingDeadlines, overdueDeadlines, expiringYear, grantedUS, grantedEP, openApplications },
       recentDeadlines,
       recentPatents,
       growthByYear,

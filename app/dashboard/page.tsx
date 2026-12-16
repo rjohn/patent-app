@@ -12,6 +12,8 @@ import { useTheme } from '@/context/theme-context'
 
 interface DashboardData {
   stats: {
+    epValidationsInForce: number
+    epValidationCountries: number
     designs: number
     totalPatents: number
     granted: number
@@ -408,7 +410,9 @@ export default function DashboardPage() {
         <StatCard icon={<span className="text-xl leading-none">🇺🇸</span>} label="Granted US" value={stats.grantedUS}
           sub={stats.granted > 0 ? `${Math.round((stats.grantedUS / stats.granted) * 100)}% of granted` : 'US patents'} color="sky" />
         <StatCard icon={<span className="text-xl leading-none">🇪🇺</span>} label="Granted EP" value={stats.grantedEP}
-          sub={stats.granted > 0 ? `${Math.round((stats.grantedEP / stats.granted) * 100)}% of granted` : 'EP patents'} color="steel" />
+          sub={stats.epValidationsInForce > 0
+            ? `${stats.epValidationsInForce} validations in force · ${stats.epValidationCountries} countries`
+            : stats.granted > 0 ? `${Math.round((stats.grantedEP / stats.granted) * 100)}% of granted` : 'EP patents'} color="steel" />
         <StatCard icon={<Clock className="w-5 h-5" />} label="Open Applications" value={stats.openApplications}
           sub="Pending · Published" color="amber" />
       </div>
