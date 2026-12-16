@@ -253,6 +253,7 @@ enum FeeType {
   MAINTENANCE_7_5
   MAINTENANCE_11_5
   ANNUITY
+  RENEWAL          // Design registration renewals (UK/EU 5-year periods)
   OTHER
 }
 

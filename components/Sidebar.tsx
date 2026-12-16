@@ -20,6 +20,7 @@ import {
   Banknote,
   HelpCircle,
   Stamp,
+  Shapes,
 } from 'lucide-react'
 import { useAuth } from '@/context/auth-context'
 import { useTheme } from '@/context/theme-context'
@@ -30,6 +31,7 @@ const NAV_ITEMS = [
   { href: '/applications', label: 'Tracked Applications', icon: GitBranch },
   { href: '/patents',      label: 'Patents',              icon: FileText },
   { href: '/families',     label: 'Patent Families',      icon: GitBranch },
+  { href: '/designs',      label: 'Designs',              icon: Shapes },
   { href: '/trademarks',   label: 'Trademarks',           icon: Stamp },
   { href: '/deadlines',    label: 'Deadlines & Fees',     icon: CalendarClock },
   { href: '/legal-fees',   label: 'Legal Fees',           icon: Banknote },

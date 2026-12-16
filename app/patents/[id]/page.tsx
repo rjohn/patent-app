@@ -131,15 +131,17 @@ function AdjustedExpirationRow({ patentId, value, onSaved }: {
 function feeLabel(fee: MaintenanceFee) {
   if (fee.feeType === 'ANNUITY' && fee.notes) return fee.notes
   if (fee.feeType === 'ANNUITY') return 'Annual Renewal Fee'
+  if (fee.feeType === 'RENEWAL') return fee.notes || 'Design Renewal'
   const m = fee.feeType.match(/(\d+)_(\d+)/)
   if (m) return `${m[1]}.${m[2]}yr Maintenance`
   return fee.feeType.replace(/_/g, ' ')
 }
 function feeAmount(fee: MaintenanceFee) {
   if (fee.amount != null) {
-    const sym = fee.currency === 'EUR' ? '€' : '$'
+    const sym = fee.currency === 'EUR' ? '€' : fee.currency === 'GBP' ? '£' : '$'
     return `${sym}${fee.amount.toLocaleString()}`
   }
+  if (fee.feeType === 'RENEWAL' || fee.feeType === 'ANNUITY') return '—'
   if (fee.feeType.includes('3_5'))  return '$800'
   if (fee.feeType.includes('7_5'))  return '$1,850'
   if (fee.feeType.includes('11_5')) return '$3,700'
@@ -154,7 +156,9 @@ function FeesTab({ patent, onFeesGenerated }: {
   const [genError, setGenError]     = useState<string | null>(null)
 
   const isEP = patent.jurisdiction === 'EP'
-  const canGenerate = isEP ? !!patent.filingDate : !!patent.grantDate
+  const isDesign = patent.type === 'DESIGN'
+  const isUsDesign = isDesign && (patent.jurisdiction || 'US') === 'US'
+  const canGenerate = isUsDesign ? false : (isEP || isDesign) ? !!patent.filingDate : !!patent.grantDate
 
   const generate = async (silent = false) => {
     if (!silent) setGenerating(true)
@@ -171,7 +175,7 @@ function FeesTab({ patent, onFeesGenerated }: {
   // Auto-sync US patents on mount if fees exist but none are PAID
   useEffect(() => {
     const fees = patent.maintenanceFees
-    if (!isEP && fees.length > 0 && patent.rawJsonData && fees.every(f => f.status !== 'PAID')) {
+    if (!isEP && !isDesign && fees.length > 0 && patent.rawJsonData && fees.every(f => f.status !== 'PAID')) {
       generate(true)
     }
   }, [patent.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -184,10 +188,14 @@ function FeesTab({ patent, onFeesGenerated }: {
         <DollarSign className="w-9 h-9 mx-auto opacity-25 text-patent-muted" />
         <div>
           <p className="text-sm text-patent-muted mb-1">
-            {isEP ? 'No renewal fees tracked yet' : 'No maintenance fees tracked yet'}
+            {isUsDesign ? 'US design patents have no maintenance fees'
+              : isEP || isDesign ? 'No renewal fees tracked yet' : 'No maintenance fees tracked yet'}
           </p>
           <p className="text-xs text-patent-muted opacity-60">
-            {isEP
+            {isUsDesign ? 'The term is 15 years from grant.'
+              : isDesign
+              ? (patent.filingDate ? 'Generate the 5-yearly renewal schedule from the filing date' : 'No filing date available for this design')
+              : isEP
               ? (patent.filingDate ? 'Generate the full EP annual renewal schedule based on filing date' : 'No filing date available for this patent')
               : (patent.grantDate  ? 'Generate fees from the grant date on record' : 'Refresh this patent first to pull the grant date from USPTO')}
           </p>
@@ -196,7 +204,7 @@ function FeesTab({ patent, onFeesGenerated }: {
           <button onClick={() => generate()} disabled={generating}
             className="btn-primary mx-auto flex items-center gap-2 px-4 py-2 text-sm">
             {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <DollarSign className="w-4 h-4" />}
-            {isEP ? 'Generate EP Renewal Schedule' : 'Generate Maintenance Fees'}
+            {isDesign ? 'Generate Renewal Schedule' : isEP ? 'Generate EP Renewal Schedule' : 'Generate Maintenance Fees'}
           </button>
         )}
         {genError && <p className="text-xs" style={{ color: '#f87171' }}>{genError}</p>}
@@ -1370,14 +1378,17 @@ export default function PatentDetailPage({ params }: { params: any }) {
       {/* Tabs */}
       <div className="flex flex-wrap gap-1 mb-5 p-1 rounded-lg"
         style={{ background: light ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)' }}>
-        {(['overview', 'claims', 'fees', 'family', 'continuity', 'history'] as const).map(t => (
+        {(['overview', 'claims', 'fees', 'family', 'continuity', 'history'] as const)
+          // Only US (USPTO) and EP (EPO) records have claims / continuity / prosecution data sources
+          .filter(t => ['US', 'EP'].includes((p.jurisdiction || 'US').toUpperCase()) || !['claims', 'continuity', 'history'].includes(t))
+          .map(t => (
           <button key={t} onClick={() => setTab(t)}
             className="text-sm px-4 py-1.5 rounded-md transition-colors capitalize"
             style={tab === t
               ? { background: 'var(--p4-blue)', color: '#ffffff' }
               : { color: light ? 'rgba(0,0,0,0.45)' : 'var(--patent-muted)' }
             }>
-            {t === 'fees' ? 'Maintenance Fees' : t === 'history' ? 'Event History' : t.charAt(0).toUpperCase() + t.slice(1)}
+            {t === 'fees' ? (p.type === 'DESIGN' || p.jurisdiction === 'EP' ? 'Renewals' : 'Maintenance Fees') : t === 'history' ? 'Event History' : t.charAt(0).toUpperCase() + t.slice(1)}
           </button>
         ))}
       </div>

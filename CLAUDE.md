@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Full-stack patent portfolio management application. Tracks US and EP patents, applications, patent families, maintenance fees/deadlines, continuation relationships, USPTO file wrapper documents, and US trademarks.
+Full-stack patent portfolio management application. Tracks US and EP patents, US design patents and foreign registered designs (UK…), applications, patent families, maintenance fees/deadlines, continuation relationships, USPTO file wrapper documents, and US trademarks.
 
 **Local path:** `/Users/rjohn/dev/patent-app`  
 **Deploy:** Vercel  
@@ -119,6 +119,7 @@ app/
   applications/       # Tracked applications (continuations being monitored)
   deadlines/          # Upcoming maintenance fee deadlines
   reports/            # PDF report generation
+  designs/            # Design list (US design patents + foreign designs); add/ = upload receipt PDFs → Claude extraction → review → save
   trademarks/         # Trademark list, add/ (by serial), [id]/ detail (Overview, Goods & Services, Timeline, Documents, Proceedings)
   settings/           # Team management (members, roles, invites)
   invite/[token]/     # Standalone invite acceptance page (no sidebar)
@@ -144,6 +145,8 @@ app/
     fees/                     # GET all fees
     fees/[id]/                # PATCH (update status/paidDate)
     deadlines/                # GET upcoming deadlines
+    designs/                  # GET (DESIGN records + next renewal), POST (createDesign)
+    designs/extract/          # POST multipart PDF: Claude-extracted receipt fields (nothing saved)
     trademarks/               # GET (list+filter, with nextDeadline), POST (add by serial)
     trademarks/[id]/          # GET (with computed deadlines), PATCH (notes/docket/markText), DELETE
     trademarks/refresh/       # POST: run the daily trademark job now ("Check USPTO now")
@@ -176,12 +179,16 @@ lib/
   mcp-auth.ts         # authenticateMcp() — Supabase OAuth token / MCP_API_KEY check for /api/mcp
   patent-search.ts    # patentSearchConditions() — free-text patent search, shared by /api/patents and MCP
   claims-text.ts      # claimsToText() — flattens claimsJson into Patent.claimsText (synced in lib/prisma.ts)
+  designs.ts          # designExpiry(), designRenewals(), syncDesignFees(), createDesign()
+  design-jurisdictions.ts # client-safe: DESIGN_JURISDICTIONS, designAppNumber(), formatDesignNumber()
+  design-receipt.ts   # extractDesignReceipt() — Claude (structured output) reads a design receipt PDF
   trademark-bulk.ts   # listBulkFiles()/scanBulkZip() — streams USPTO trademark bulk zips, returns matching <case-file> blocks
   trademarks.ts       # parseCaseFile(), recordToColumns(), trademarkDeadlines(), upsertTrademarkRecord()
   trademark-refresh.ts # refreshTrademarks() — daily job used by the cron and /api/trademarks/refresh
   trademark-status-codes.ts # USPTO status code table (generated from TRTDXFAP docs)
 
 scripts/
+  design-import.ts    # Bulk-add designs from receipt PDFs (--dry-run to preview); US receipts saved first
   trademark-scan.ts   # One-time backfill: scans annual + daily bulk files → JSONL of matching case files
   trademark-import.ts # Loads trademark-scan output into the Trademark table (--list to preview)
 
@@ -336,6 +343,16 @@ const proxyUrl = `/api/patents/${patentId}/documents/${doc.documentIdentifier}/d
 
 ---
 
+## Designs
+
+Design filings are `Patent` rows with `type: DESIGN`, so families, search, reports, deadlines and MCP all include them.
+
+- **US design applications** (`29/…`, `30/…`) aren't published, so ODP returns nothing until grant — refresh reports them as `skipped`, then fills them in normally after grant. Term: 15 years from grant (14 if filed before 2015-05-13), no maintenance fees.
+- **Foreign designs** (UKIPO `GB`, EUIPO `EM`, …) have no online data source; refresh skips any jurisdiction other than US/EP. `applicationNumber`/`patentNumber` carry the office prefix (`GB6576312`) so they can't collide with US numbers — use `designAppNumber()`.
+- **Renewals** (`FeeType.RENEWAL`): GB/EM are renewed every 5 years from filing (due at 5/10/15/20 years, 6-month grace, 25-year max; EM due dates fall at month end). `syncDesignFees()` rebuilds open rows and keeps PAID/WAIVED ones; amounts are left blank. Other offices: add renewals manually.
+- **Adding**: `/designs/add` uploads receipts one per request to `/api/designs/extract` (`claude-opus-5-5`, structured output, server-side refusal fallback), the user reviews, then `POST /api/designs`. A priority claim matching a portfolio application puts the new record in that application's family (creating `"<title> (Design)"` if it has none). The extraction result is stored in `rawJsonData.extracted`; the PDF itself is not stored.
+- Requires `ANTHROPIC_API_KEY`.
+
 ## USPTO Trademark Data (bulk files, not TSDR)
 
 The TSDR API (`tsdrapi.uspto.gov`) needs a separate TSDR key that our ODP key doesn't satisfy (it returns 404 for every path, same as an invalid key). Instead, trademarks come from **ODP bulk data**, which the existing `USPTO_API_KEY` can download:
@@ -372,7 +389,7 @@ npx tsx --env-file=.env.local scripts/trademark-import.ts --in tm.jsonl --serial
 ## Prisma Schema Key Points
 
 - `Patent.applicationNumber` — stored digits-only, no slashes/commas (e.g. `18336362` not `18/336,362`)
-- `Patent.jurisdiction` — `String?` defaulting to `"US"`, not an enum. Values: `"US"`, `"EP"`
+- `Patent.jurisdiction` — `String?` defaulting to `"US"`, not an enum. Values: `"US"`, `"EP"`, plus design offices (`"GB"`, `"EM"`, …)
 - `Patent.parentPatentId` → self-relation `"PatentContinuations"` for continuation trees
 - `Patent.continuationType` — `ContinuationType?` enum: `CONTINUATION`, `CONTINUATION_IN_PART`, `DIVISIONAL`, `REISSUE`, `REEXAMINATION`
 - `Patent.source` — `PatentSource` enum: `PORTFOLIO` (manually added), `CONTINUATION` (tracked from continuity tab)

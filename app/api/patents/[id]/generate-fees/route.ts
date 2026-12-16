@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { calculateMaintenanceFees } from '@/lib/uspto-api'
 import { paidFeesFromEvents } from '@/lib/fee-sync'
+import { syncDesignFees } from '@/lib/designs'
 
 export const dynamic = 'force-dynamic'
 
@@ -133,9 +134,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const patent = await prisma.patent.findUnique({
       where: { id },
-      select: { id: true, grantDate: true, filingDate: true, jurisdiction: true, status: true, patentNumber: true, epNumber: true, publicationNumber: true, rawJsonData: true }
+      select: { id: true, type: true, grantDate: true, filingDate: true, jurisdiction: true, status: true, patentNumber: true, epNumber: true, publicationNumber: true, rawJsonData: true }
     })
     if (!patent) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+    // ── Designs: US design patents have no maintenance fees; UK/EU designs renew every 5 years ──
+    if (patent.type === 'DESIGN') {
+      if (!patent.filingDate && (patent.jurisdiction || 'US') !== 'US') {
+        return NextResponse.json({ error: 'No filing date on record for this design.' }, { status: 422 })
+      }
+      const fees = await syncDesignFees(id)
+      return NextResponse.json({ fees, count: fees.length })
+    }
 
     // ── EP patent: generate annual renewal fees from filing date ──────────────
     if (patent.jurisdiction === 'EP') {

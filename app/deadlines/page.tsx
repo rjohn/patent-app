@@ -21,6 +21,8 @@ interface DeadlineItem {
 type FilterType = 'ALL' | 'OVERDUE' | 'DUE' | 'UPCOMING' | 'PAID'
 
 function feeLabel(feeType: string) {
+  if (feeType === 'RENEWAL') return 'Design Renewal'
+  if (feeType === 'ANNUITY') return 'Annual Renewal'
   return feeType.replace('MAINTENANCE_', '').replace('_', '.') + 'yr Maintenance'
 }
 

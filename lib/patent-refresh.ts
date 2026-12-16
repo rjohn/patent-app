@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { calculateMaintenanceFees, odpHeaders, normalizePatentNumber, slimJson } from '@/lib/uspto-api'
 import { generateAndCacheSummary } from '@/lib/portfolio-summary'
 import { syncUsFeePayments } from '@/lib/fee-sync'
+import { designExpiry } from '@/lib/designs'
 
 // ── USPTO ODP ─────────────────────────────────────────────────────────────────
 
@@ -272,6 +273,7 @@ export interface PatentRecord {
   epNumber: string | null
   jurisdiction: string | null
   title: string
+  type?: string | null
   abstract?: string | null
 }
 
@@ -357,6 +359,10 @@ async function refreshUs(patent: PatentRecord): Promise<RefreshResult> {
   try {
     const raw = await fetchFromODP(patent.patentNumber, patent.applicationNumber)
     if (!raw) {
+      // US design applications aren't published, so they only appear in ODP once granted.
+      if (patent.type === 'DESIGN' && !patent.patentNumber) {
+        return { id: patent.id, patentNumber: null, applicationNumber: patent.applicationNumber, title: patent.title, status: 'skipped', message: 'Unpublished design application — USPTO data appears after grant' }
+      }
       return { id: patent.id, patentNumber: patent.patentNumber, title: patent.title, status: 'error', message: 'Not found in USPTO ODP' }
     }
 
@@ -379,8 +385,15 @@ async function refreshUs(patent: PatentRecord): Promise<RefreshResult> {
       .map((c: any) => (typeof c === 'string' ? c : c?.cpcClassificationText || ''))
       .filter(Boolean)
 
+    const newType      = mapType(appMeta.applicationTypeCode || '')
     let expirationDate: Date | null = null
-    if (appMeta.filingDate) {
+    if (newType === 'DESIGN') {
+      expirationDate = designExpiry({
+        jurisdiction: 'US',
+        filingDate: appMeta.filingDate ? new Date(appMeta.filingDate) : null,
+        grantDate:  appMeta.grantDate  ? new Date(appMeta.grantDate)  : null,
+      })
+    } else if (appMeta.filingDate) {
       const d = new Date(appMeta.filingDate)
       d.setFullYear(d.getFullYear() + 20)
       expirationDate = d
@@ -388,7 +401,6 @@ async function refreshUs(patent: PatentRecord): Promise<RefreshResult> {
 
     const newGrantDate = appMeta.grantDate ? new Date(appMeta.grantDate) : null
     const newStatus    = mapStatus(appMeta.applicationStatusDescriptionText || appMeta.applicationStatusCode || '')
-    const newType      = mapType(appMeta.applicationTypeCode || '')
     const newTitle     = appMeta.inventionTitle || appMeta.patentTitle || patent.title
     const newAssignee  = appMeta.applicantBag?.[0]?.applicantNameText || appMeta.firstApplicantName || null
     const newPatentNum = newPatentNumEarly
@@ -536,12 +548,18 @@ async function refreshUs(patent: PatentRecord): Promise<RefreshResult> {
 
 export async function refreshOne(patent: PatentRecord): Promise<RefreshResult> {
   // Detect EP by epNumber presence OR jurisdiction field
-  const isEp = !!patent.epNumber || (patent.jurisdiction || '').toUpperCase() === 'EP'
-  return isEp ? refreshEp(patent) : refreshUs(patent)
+  const j = (patent.jurisdiction || 'US').toUpperCase()
+  const isEp = !!patent.epNumber || j === 'EP'
+  if (isEp) return refreshEp(patent)
+  if (j !== 'US') {
+    // e.g. UK registered designs — no online data source; maintained from receipts / manual edits.
+    return { id: patent.id, patentNumber: patent.patentNumber, applicationNumber: patent.applicationNumber, title: patent.title, status: 'skipped', message: `No online data source for ${j} records` }
+  }
+  return refreshUs(patent)
 }
 
 export const PATENT_SELECT = {
-  id: true, patentNumber: true, applicationNumber: true, epNumber: true, jurisdiction: true, title: true,
+  id: true, patentNumber: true, applicationNumber: true, epNumber: true, jurisdiction: true, title: true, type: true,
 } as const
 
 // ── Bulk refresh (used by POST /api/patents/refresh and the daily cron) ───────

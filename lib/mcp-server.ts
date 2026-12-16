@@ -65,6 +65,8 @@ async function resolvePatentId(ref: string): Promise<string | null> {
   const digits  = compact.replace(/^(US|EP)/, '').replace(/[A-Z]\d?$/, '').replace(/\D/g, '')
 
   const or: any[] = [{ publicationNumber: { equals: compact, mode: 'insensitive' } }]
+  // Non-US design records store the office prefix (e.g. GB6576312) in applicationNumber/patentNumber
+  if (/^[A-Z]{2}\d/.test(compact)) or.push({ applicationNumber: compact }, { patentNumber: compact })
   if (ep)     or.push({ epNumber: ep })
   if (digits) or.push({ patentNumber: digits }, { applicationNumber: digits }, ...(ep ? [] : [{ epNumber: digits }]))
 
@@ -81,7 +83,7 @@ export function createMcpServer() {
     { name: 'plaz4-ip', version: '1.0.0' },
     {
       instructions:
-        'Plaz4 IP patent portfolio (Plasmology4). US and EP patents, applications, families, ' +
+        'Plaz4 IP patent portfolio (Plasmology4). US and EP patents, US design patents and foreign registered designs (type DESIGN, e.g. GB), applications, families, ' +
         'continuations, maintenance fees and prosecution history. Start with portfolio_overview or ' +
         'search_patents; patent tools accept an id or any patent/application/EP number. All data is ' +
         'read-only and reflects the last USPTO/EPO refresh (daily).',
@@ -126,7 +128,7 @@ export function createMcpServer() {
     inputSchema: {
       query:        z.string().optional().describe('Free-text search, e.g. "plasma applicator", "Smith", "A61B 18"'),
       status:       z.enum(['PENDING', 'PUBLISHED', 'GRANTED', 'ABANDONED', 'EXPIRED', 'LICENSED', 'SOLD']).optional(),
-      jurisdiction: z.enum(['US', 'EP']).optional(),
+      jurisdiction: z.string().regex(/^[A-Z]{2}$/).optional().describe('Two-letter office code, e.g. US, EP, GB'),
       type:         z.enum(['UTILITY', 'DESIGN', 'PLANT', 'PROVISIONAL', 'PCT']).optional(),
       family:       z.string().optional().describe('Family name (partial match) or id'),
       includeTracked: z.boolean().default(true).describe('Include continuation applications tracked from the continuity tab'),

@@ -45,6 +45,7 @@ function feeLabel(feeType: string): string {
   if (feeType === 'MAINTENANCE_7_5')  return '7.5-yr Maintenance Fee'
   if (feeType === 'MAINTENANCE_11_5') return '11.5-yr Maintenance Fee'
   if (feeType === 'ANNUITY')          return 'EP Annual Renewal'
+  if (feeType === 'RENEWAL')          return 'Design Renewal'
   return feeType.replace(/_/g, ' ')
 }
 
