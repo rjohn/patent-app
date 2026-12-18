@@ -388,6 +388,9 @@ export default function DashboardPage() {
   const divider = light ? '1px solid rgba(0,0,0,0.08)' : '1px solid rgba(255,255,255,0.1)'
 
   const { stats, recentDeadlines, recentPatents, growthByYear, topInventors } = data
+  const hasValidations = stats.epValidationsInForce > 0
+  const epNational     = hasValidations ? stats.epValidationsInForce : stats.grantedEP
+  const totalInForce   = stats.grantedUS + epNational
 
   return (
     <div className="p-8 space-y-8 animate-fade-in">
@@ -403,16 +406,19 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Primary Stats */}
+      {/* Primary Stats — EP patents count once per national validation in force (the patent is
+          enforceable country by country), so Total Patents = granted US + EP validations. */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard icon={<CheckCircle2 className="w-5 h-5" />} label="Total Granted" value={stats.granted}
-          sub={`${stats.totalPatents > 0 ? Math.round((stats.granted / stats.totalPatents) * 100) : 0}% grant rate`} color="green" />
+        <StatCard icon={<CheckCircle2 className="w-5 h-5" />} label="Total Patents" value={totalInForce}
+          sub={hasValidations
+            ? `${stats.grantedUS} US + ${epNational} EP validations`
+            : `${stats.totalPatents > 0 ? Math.round((stats.granted / stats.totalPatents) * 100) : 0}% grant rate`} color="green" />
         <StatCard icon={<span className="text-xl leading-none">🇺🇸</span>} label="Granted US" value={stats.grantedUS}
-          sub={stats.granted > 0 ? `${Math.round((stats.grantedUS / stats.granted) * 100)}% of granted` : 'US patents'} color="sky" />
-        <StatCard icon={<span className="text-xl leading-none">🇪🇺</span>} label="Granted EP" value={stats.grantedEP}
-          sub={stats.epValidationsInForce > 0
-            ? `${stats.epValidationsInForce} validations in force · ${stats.epValidationCountries} countries`
-            : stats.granted > 0 ? `${Math.round((stats.grantedEP / stats.granted) * 100)}% of granted` : 'EP patents'} color="steel" />
+          sub={totalInForce > 0 ? `${Math.round((stats.grantedUS / totalInForce) * 100)}% of total` : 'US patents'} color="sky" />
+        <StatCard icon={<span className="text-xl leading-none">🇪🇺</span>} label={hasValidations ? 'EP Validations' : 'Granted EP'} value={epNational}
+          sub={hasValidations
+            ? `${stats.grantedEP} granted EP patent${stats.grantedEP === 1 ? '' : 's'} · ${stats.epValidationCountries} countries`
+            : 'EP patents'} color="steel" />
         <StatCard icon={<Clock className="w-5 h-5" />} label="Open Applications" value={stats.openApplications}
           sub="Pending · Published" color="amber" />
       </div>
